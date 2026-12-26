@@ -8,11 +8,11 @@ A test shop that records everything that happens, and a simulated AWS deployment
 
 **Author:** Amaia Martín Grande
 
-**[Open the live demo](https://amg00005.github.io/ecommerce-devops-monitoring/)**
+**[Open the live demo](https://amg00005.github.io/ecommerce-devops-monitoring/en/)**
 
-[![Demo preview](assets/demo.png)](https://amg00005.github.io/ecommerce-devops-monitoring/)
+[![Demo preview](assets/demo.en.png)](https://amg00005.github.io/ecommerce-devops-monitoring/en/)
 
-The demo is the shop page in Spanish, with no server behind it.
+The demo is the shop page, with no server behind it.
 
 ## Monitoring (`monitoring/`)
 

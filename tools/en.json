@@ -1,0 +1,23 @@
+{
+ "textos": {
+  "Pipeline completo Terraform → Ansible → Elastic Beanstalk. Infraestructura como código, configuración automatizada y despliegue PaaS.": "A full Terraform → Ansible → Elastic Beanstalk pipeline: infrastructure as code, automated configuration and PaaS deployment.",
+  "rol_c / application &amp; paas_lead / amaia_martín": "role_c / application &amp; paas_lead / amaia_martín",
+  "productos": "products",
+  "en catálogo": "in catalogue",
+  "pedidos": "orders",
+  "registrados": "recorded",
+  "región AWS": "AWS region",
+  "estado": "status",
+  "Catálogo de productos": "Product catalogue",
+  "Electrónica": "Electronics",
+  "Accesorios": "Accessories",
+  "Mochila Campus": "Campus backpack",
+  "Teclado Mecánico": "Mechanical keyboard",
+  "Ratón Inalámbrico": "Wireless mouse",
+  "Papelería": "Stationery",
+  "Libreta UAX": "UAX notebook",
+  "infrastructure_outputs.sh — rol_c": "infrastructure_outputs.sh — role_c",
+  "Amaia Martín Grande &nbsp;·&nbsp; Rol C, despliegue &nbsp;·&nbsp; proyecto en equipo, UAX": "Amaia Martín Grande &nbsp;·&nbsp; Role C, deployment &nbsp;·&nbsp; team project, UAX"
+ },
+ "js": {}
+}
