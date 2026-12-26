@@ -1,0 +1,183 @@
+# docker-compose.yml
+# Role A provides: ecommerce-app
+# Role B adds: fluent-bit, elasticsearch, kibana, influxdb, grafana
+
+version: "3.8"
+
+services:
+  # ============================================================
+  # ROLE A — E-Commerce Application (unchanged)
+  # ============================================================
+  ecommerce-app:
+    build: ./app
+    container_name: ecommerce-app
+    ports:
+      - "8000:8000"
+    volumes:
+      - app-logs:/var/log/app
+    networks:
+      - monitoring-net
+    restart: unless-stopped
+    labels:
+      - "service=ecommerce-api"
+
+  # ============================================================
+  # ROLE B — Telemetry Pipeline Engineer
+  # ============================================================
+
+  # ── Fluent Bit: unified log + metrics forwarder ──────────────
+  fluent-bit:
+    image: fluent/fluent-bit:3.2
+    container_name: fluent-bit
+    volumes:
+      - app-logs:/var/log/app:ro                                        # reads app logs (shared with Role A)
+      - ./fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
+      - ./fluent-bit/parsers.conf:/fluent-bit/etc/parsers.conf:ro
+      - fluent-bit-buffer:/fluent-bit/buffer                            # persistent disk buffer
+    networks:
+      - monitoring-net
+    ports:
+      - "2020:2020"       # Fluent Bit internal metrics endpoint
+    environment:
+      - FLB_ES_HOST=elasticsearch
+      - FLB_ES_PORT=9200
+      - FLB_INFLUX_HOST=influxdb
+      - FLB_INFLUX_PORT=8086
+      - FLB_INFLUX_TOKEN=${INFLUX_TOKEN:?Copia .env.example a .env}
+      - FLB_INFLUX_ORG=${INFLUX_ORG:-myorg}
+      - FLB_INFLUX_BUCKET=${INFLUX_BUCKET:-metrics}
+    depends_on:
+      - ecommerce-app
+      - elasticsearch
+      - influxdb
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────────
+  # PIPELINE A — Logs: Elasticsearch + Kibana
+  # ────────────────────────────────────────────────────────────
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - bootstrap.memory_lock=true
+      - cluster.name=monitoring-cluster
+      - indices.memory.index_buffer_size=10%
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    networks:
+      - monitoring-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health | grep -qv '\"status\":\"red\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.12.0
+    container_name: kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - xpack.security.enabled=false
+      - SERVER_NAME=kibana
+    ports:
+      - "5601:5601"
+    networks:
+      - monitoring-net
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5601/api/status | grep -q 'available'"]
+      interval: 20s
+      timeout: 10s
+      retries: 12
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────────
+  # PIPELINE B — Metrics: InfluxDB + Grafana
+  # ────────────────────────────────────────────────────────────
+  influxdb:
+    image: influxdb:2.7
+    container_name: influxdb
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUX_PASSWORD:?Copia .env.example a .env}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUX_ORG:-myorg}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUX_BUCKET:-metrics}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUX_TOKEN:?Copia .env.example a .env}
+      - DOCKER_INFLUXDB_INIT_RETENTION=7d
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    ports:
+      - "8086:8086"
+    networks:
+      - monitoring-net
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - INFLUX_TOKEN=${INFLUX_TOKEN}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./pipeline-b/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./pipeline-b/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    networks:
+      - monitoring-net
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/api/health | grep -q 'ok'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+# ============================================================
+# Volumes
+# ============================================================
+volumes:
+  app-logs:
+    driver: local
+  fluent-bit-buffer:
+    driver: local
+  elasticsearch-data:
+    driver: local
+  influxdb-data:
+    driver: local
+  grafana-data:
+    driver: local
+
+# ============================================================
+# Networks
+# ============================================================
+networks:
+  monitoring-net:
+    driver: bridge
